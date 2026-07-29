@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>Atlas · 静态站点管理</title>
+  <link rel="stylesheet" href="/static/admin/styles.css?v=4">
+</head>
+<body>
+  <section id="loginPanel" class="login-view">
+    <div class="login-card">
+      <div class="logo" aria-hidden="true">A</div>
+      <p class="overline">ATLAS CONSOLE</p>
+      <h1>管理你的静态站点</h1>
+      <p class="muted">轻量发布、版本回滚与站点维护，都在一个清爽的工作台中完成。</p>
+      <form id="loginForm" class="stack">
+        <label>用户名<input name="username" autocomplete="username" required autofocus></label>
+        <label>密码<input name="password" type="password" autocomplete="current-password" required></label>
+        <button id="loginBtn" type="submit">进入控制台</button>
+      </form>
+    </div>
+  </section>
+
+  <div id="adminPanel" class="app hidden">
+    <aside class="sidebar">
+      <a class="brand" href="#overview"><span class="logo">A</span><span><b>Atlas</b><small>静态站点管理</small></span></a>
+      <nav>
+        <a class="active" href="#overview">概览</a>
+        <a href="#sites">站点</a>
+        <a href="#publish">发布</a>
+        <a href="#users">成员</a>
+      </nav>
+      <div class="sidebar-foot">
+        <select id="themeSelect" aria-label="主题模式"><option value="system">跟随系统</option><option value="light">浅色模式</option><option value="dark">深色模式</option></select>
+        <button id="logoutBtn" class="text-button">退出登录</button>
+      </div>
+    </aside>
+
+    <main class="main">
+      <header class="topbar">
+        <div><p class="overline">WORKSPACE</p><h1>站点工作台</h1></div>
+        <div class="top-actions"><span id="currentUser" class="user-chip"></span><button id="refreshBtn" class="icon-button" title="刷新" aria-label="刷新">↻</button><a class="button" href="#publish">＋ 发布站点</a></div>
+      </header>
+
+      <section id="overview" class="stats" aria-label="概览">
+        <article><span>全部站点</span><strong id="totalSites">0</strong><small>已托管</small></article>
+        <article><span>在线站点</span><strong id="activeSites">0</strong><small>可公开访问</small></article>
+        <article><span>管理成员</span><strong id="totalUsers">0</strong><small>控制台账户</small></article>
+      </section>
+
+      <section id="sites" class="panel">
+        <div class="panel-head">
+          <div><p class="overline">SITES</p><h2>站点</h2><p class="muted">搜索、访问和维护已发布站点。</p></div>
+          <input id="siteSearch" class="search" type="search" placeholder="搜索名称或路径…" aria-label="搜索站点">
+        </div>
+        <div id="sitesList" class="site-grid"></div>
+      </section>
+
+      <section id="publish" class="panel split-panel">
+        <div class="panel-intro"><p class="overline">PUBLISH</p><h2>发布新站点</h2><p class="muted">上传包含 <code>index.html</code> 的 ZIP 包，或一个独立 HTML 文件。发布成功后立即生成访问地址和首个版本。</p><ul><li>原子发布，不影响正在访问的版本</li><li>自动验证路径与文件大小</li><li>支持历史版本一键回滚</li></ul></div>
+        <form id="uploadForm" class="stack">
+          <div class="form-row"><label>站点名称<input name="name" placeholder="例如：产品文档" required></label><label>访问路径<input name="slug" placeholder="product-docs" pattern="[a-z0-9-]*"></label></div>
+          <label>描述<textarea name="description" rows="2" placeholder="简要说明这个站点的用途"></textarea></label>
+          <label id="dropZone" class="drop-zone"><input id="fileInput" name="file" type="file" accept=".zip,.html,.htm" required><span class="upload-icon">↑</span><b>拖入文件，或点击选择</b><small id="selectedFile">ZIP / HTML，最大尺寸以服务端配置为准</small></label>
+          <button id="uploadBtn" type="submit">验证并发布</button>
+          <div id="uploadProgress" class="progress hidden"><i id="uploadProgressFill"></i></div>
+        </form>
+      </section>
+
+      <section id="users" class="panel">
+        <div class="panel-head"><div><p class="overline">TEAM</p><h2>管理成员</h2><p class="muted">仅保留必要的管理员账户维护能力。</p></div><button id="addUserToggle" class="secondary">＋ 添加成员</button></div>
+        <form id="userForm" class="inline-form hidden">
+          <label>用户名<input name="username" required minlength="3"></label>
+          <label>初始密码<input name="password" type="password" required minlength="6"></label>
+          <input name="role" type="hidden" value="admin">
+          <button id="userFormBtn" type="submit">创建</button>
+          <button id="userFormCancel" type="button" class="secondary">取消</button>
+        </form>
+        <div id="usersList" class="table-list"></div>
+      </section>
+    </main>
+  </div>
+
+  <div id="siteModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="siteModalTitle">
+    <div class="dialog">
+      <div class="dialog-head"><div><p class="overline">SITE SETTINGS</p><h2 id="siteModalTitle">站点设置</h2></div><button class="close" data-close="siteModal" aria-label="关闭">×</button></div>
+      <form id="siteForm" class="stack"><input name="slug" type="hidden"><label>名称<input name="name" required></label><label>描述<textarea name="description" rows="3"></textarea></label><label class="switch-row"><span><b>公开访问</b><small>关闭后访客将无法访问此站点</small></span><input name="is_active" type="checkbox" role="switch"></label><button type="submit">保存更改</button></form>
+    </div>
+  </div>
+
+  <div id="deployModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="deployTitle">
+    <div class="dialog"><div class="dialog-head"><div><p class="overline">NEW RELEASE</p><h2 id="deployTitle">发布新版本</h2></div><button class="close" data-close="deployModal" aria-label="关闭">×</button></div><p id="deployInfo" class="muted"></p><form id="replaceForm" class="stack"><label class="drop-zone"><input id="replaceFileInput" name="file" type="file" accept=".zip,.html,.htm" required><span class="upload-icon">↑</span><b>选择站点文件</b><small id="replaceSelectedFile">ZIP / HTML</small></label><input name="mode" type="hidden" value="full"><button id="replaceConfirmBtn" type="submit">发布新版本</button></form></div>
+  </div>
+
+  <div id="releasesModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="releasesTitle">
+    <div class="dialog wide"><div class="dialog-head"><div><p class="overline">RELEASES</p><h2 id="releasesTitle">版本记录</h2><p id="releasesInfo" class="muted"></p></div><button class="close" data-close="releasesModal" aria-label="关闭">×</button></div><div id="releasesList" class="table-list"></div></div>
+  </div>
+
+  <div id="confirmModal" class="modal hidden" role="dialog" aria-modal="true"><div class="dialog compact"><h2 id="confirmTitle">确认操作</h2><p id="confirmMessage" class="muted"></p><div class="dialog-actions"><button id="confirmCancel" class="secondary">取消</button><button id="confirmOk" class="danger">确认</button></div></div></div>
+  <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+  <script src="/static/admin/app.js?v=4"></script>
+</body>
+</html>
