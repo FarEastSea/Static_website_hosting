@@ -5,9 +5,24 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light dark">
   <title>Atlas · 静态站点管理</title>
-  <link rel="stylesheet" href="/static/admin/styles.css?v=4">
+  <link rel="stylesheet" href="/static/admin/styles.css?v=5">
 </head>
 <body>
+  <section id="setupPanel" class="login-view hidden">
+    <div class="login-card setup-card">
+      <div class="logo" aria-hidden="true">A</div>
+      <p class="overline">FIRST RUN</p>
+      <h1>初始化 Atlas</h1>
+      <p class="muted">创建首位管理员。完成后将自动登录，无需预先编辑账号配置文件。</p>
+      <form id="setupForm" class="stack">
+        <label>管理员用户名<input name="username" autocomplete="username" minlength="3" maxlength="64" required autofocus value="admin"></label>
+        <label>管理员密码<input name="password" type="password" autocomplete="new-password" minlength="8" maxlength="256" required></label>
+        <label>确认密码<input name="password_confirm" type="password" autocomplete="new-password" minlength="8" maxlength="256" required></label>
+        <button id="setupBtn" type="submit">完成初始化并进入</button>
+      </form>
+    </div>
+  </section>
+
   <section id="loginPanel" class="login-view">
     <div class="login-card">
       <div class="logo" aria-hidden="true">A</div>
@@ -99,6 +114,6 @@
 
   <div id="confirmModal" class="modal hidden" role="dialog" aria-modal="true"><div class="dialog compact"><h2 id="confirmTitle">确认操作</h2><p id="confirmMessage" class="muted"></p><div class="dialog-actions"><button id="confirmCancel" class="secondary">取消</button><button id="confirmOk" class="danger">确认</button></div></div></div>
   <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
-  <script src="/static/admin/app.js?v=4"></script>
+  <script src="/static/admin/app.js?v=5"></script>
 </body>
 </html>

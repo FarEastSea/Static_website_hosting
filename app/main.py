@@ -6,7 +6,7 @@ from fastapi.responses import FileResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
 from app import config
-from app.api import auth, health, releases, runtime, sites, users
+from app.api import auth, health, releases, runtime, setup, sites, users
 from app.database import init_db
 from app.middleware.host_filter import HostFilterMiddleware
 from app.middleware.logging_middleware import LoggingMiddleware
@@ -65,6 +65,7 @@ app.add_middleware(SecurityHeadersMiddleware)
 
 # API routers
 app.include_router(auth.router)
+app.include_router(setup.router)
 app.include_router(sites.router)
 app.include_router(users.router)
 app.include_router(runtime.router)

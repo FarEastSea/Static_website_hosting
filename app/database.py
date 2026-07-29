@@ -112,7 +112,9 @@ def init_db() -> None:
         _ensure_column(db, "sites", "deleted_at", "TEXT")
 
         user_count = db.execute("SELECT COUNT(*) FROM users").fetchone()[0]
-        if user_count == 0:
+        # Explicit environment credentials support automated deployments.
+        # Otherwise the first administrator is created in the web setup flow.
+        if user_count == 0 and config.ADMIN_USERNAME and config.ADMIN_PASSWORD:
             password_hash, salt = hash_password(config.ADMIN_PASSWORD)
             db.execute(
                 """

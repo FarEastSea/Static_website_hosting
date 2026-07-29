@@ -11,6 +11,8 @@ from fastapi.testclient import TestClient
 os.environ["SSM_ENV"] = "development"
 os.environ["SSM_DATA_DIR"] = tempfile.mkdtemp(prefix="ssm-test-")
 os.environ["SSM_SESSION_SECRET"] = "test-secret-not-for-production"
+os.environ["SSM_ADMIN_USERNAME"] = "admin"
+os.environ["SSM_ADMIN_PASSWORD"] = "admin123"
 os.environ["SSM_ADMIN_HOSTS"] = "testadmin.example.com"
 os.environ["SSM_SITES_HOSTS"] = "testsites.example.com"
 os.environ["SSM_LOGIN_RATE_LIMIT"] = "100"

@@ -14,8 +14,8 @@ DB_PATH = Path(os.getenv("SSM_DB_PATH", DATA_DIR / "app.db")).resolve()
 RECYCLE_DIR = Path(os.getenv("SSM_RECYCLE_DIR", DATA_DIR / "recycle_bin")).resolve()
 LOCK_DIR = Path(os.getenv("SSM_LOCK_DIR", DATA_DIR / "locks")).resolve()
 
-ADMIN_USERNAME = os.getenv("SSM_ADMIN_USERNAME", "admin")
-ADMIN_PASSWORD = os.getenv("SSM_ADMIN_PASSWORD", "admin123")
+ADMIN_USERNAME = os.getenv("SSM_ADMIN_USERNAME")
+ADMIN_PASSWORD = os.getenv("SSM_ADMIN_PASSWORD")
 SESSION_SECRET = os.getenv("SSM_SESSION_SECRET", "change-this-secret-in-production")
 
 MAX_UPLOAD_BYTES = int(os.getenv("SSM_MAX_UPLOAD_BYTES", str(50 * 1024 * 1024)))

@@ -25,4 +25,3 @@ dev = [
 
 [tool.setuptools.packages.find]
 include = ["app*"]
-

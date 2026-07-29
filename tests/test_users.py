@@ -1,8 +1,5 @@
 """API integration tests for user management."""
 
-import pytest
-
-
 class TestUsers:
     def test_list_users(self, admin_client):
         resp = admin_client.get("/api/users")
@@ -39,7 +36,8 @@ class TestUsers:
         assert resp.json()["is_active"] is False
 
     def test_cannot_disable_last_admin(self, admin_client):
-        resp = admin_client.patch("/api/users/1", json={"is_active": False})
+        admin_id = admin_client.get("/api/users").json()[0]["id"]
+        resp = admin_client.patch(f"/api/users/{admin_id}", json={"is_active": False})
         assert resp.status_code == 400
 
     def test_cannot_delete_self(self, admin_client):
@@ -49,7 +47,8 @@ class TestUsers:
         assert resp.status_code == 400
 
     def test_cannot_delete_last_admin(self, admin_client):
-        resp = admin_client.delete("/api/users/1")
+        admin_id = admin_client.get("/api/users").json()[0]["id"]
+        resp = admin_client.delete(f"/api/users/{admin_id}")
         assert resp.status_code == 400
 
     def test_reset_password(self, admin_client):
