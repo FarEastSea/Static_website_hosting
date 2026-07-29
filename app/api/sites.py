@@ -1,14 +1,24 @@
 import json
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile, status
+from fastapi import (
+    APIRouter,
+    Depends,
+    File,
+    Form,
+    HTTPException,
+    Request,
+    UploadFile,
+    status,
+)
 from pydantic import BaseModel, Field
 
 from app import config
 from app.auth import require_admin
 from app.database import db_session
 from app.models import is_valid_slug, site_row_to_dict, slugify
-from app.services.audit import AuditEntry, log as audit_log
+from app.services.audit import AuditEntry
+from app.services.audit import log as audit_log
 from app.services.release_manager import ReleaseManager
 from app.services.site_storage import SiteStorage
 
@@ -91,7 +101,7 @@ async def upload_site(
 
     # Create initial release via ReleaseManager
     try:
-        release = _release_manager.create_release(
+        _release_manager.create_release(
             file,
             final_slug,
             description="Initial upload",
@@ -336,4 +346,4 @@ def delete_site_link(
     )
 
     return {"ok": True}
-
+

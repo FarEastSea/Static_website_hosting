@@ -4,7 +4,7 @@ Provides liveness and readiness probes for monitoring and orchestration.
 """
 
 import shutil
-from pathlib import Path
+import sqlite3
 
 from fastapi import APIRouter
 
@@ -40,7 +40,7 @@ def _check_database() -> dict:
         with db_session() as db:
             db.execute("SELECT 1").fetchone()
         return {"ok": True}
-    except Exception as exc:
+    except sqlite3.Error as exc:
         return {"ok": False, "error": str(exc)}
 
 
@@ -51,7 +51,7 @@ def _check_storage() -> dict:
         test_file.write_text("ok")
         test_file.unlink()
         return {"ok": True}
-    except Exception as exc:
+    except OSError as exc:
         return {"ok": False, "error": str(exc)}
 
 
@@ -63,5 +63,5 @@ def _check_disk() -> dict:
             "ok": free_mb > 50,
             "free_mb": free_mb,
         }
-    except Exception as exc:
+    except OSError as exc:
         return {"ok": False, "error": str(exc)}

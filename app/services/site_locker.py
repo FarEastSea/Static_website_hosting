@@ -7,9 +7,9 @@ deletion operation runs on a given site at a time.
 import errno
 import os
 import time
+from collections.abc import Generator
 from contextlib import contextmanager
 from pathlib import Path
-from typing import Generator
 
 
 class SiteLocker:

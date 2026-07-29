@@ -17,8 +17,8 @@ os.environ["SSM_ADMIN_HOSTS"] = "testadmin.example.com"
 os.environ["SSM_SITES_HOSTS"] = "testsites.example.com"
 os.environ["SSM_LOGIN_RATE_LIMIT"] = "100"
 
-from app.main import app
 from app.database import db_session, init_db
+from app.main import app
 
 
 @pytest.fixture(autouse=True)
@@ -27,6 +27,7 @@ def _reset_database():
     init_db()
     yield
     import shutil
+
     from app import config
 
     data_dir = config.DATA_DIR

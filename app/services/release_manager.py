@@ -6,9 +6,7 @@ determines which files are served to visitors. Failed releases roll back
 automatically.
 """
 
-import json
 import logging
-import os
 import shutil
 import tempfile
 import zipfile
@@ -404,7 +402,7 @@ class ReleaseManager:
 
         filename = upload.filename.lower()
 
-        if filename.endswith(".html") or filename.endswith(".htm"):
+        if filename.endswith((".html", ".htm")):
             # Single HTML file — save as-is, will be wrapped later
             suffix = ".html"
         elif filename.endswith(".zip"):
@@ -415,22 +413,25 @@ class ReleaseManager:
                 detail="Only .zip and .html uploads are supported",
             )
 
-        temp_file = tempfile.NamedTemporaryFile(delete=False, suffix=suffix)
-        temp_path = Path(temp_file.name)
-
-        size = 0
-        while chunk := upload.file.read(1024 * 1024):
-            size += len(chunk)
-            if size > config.MAX_UPLOAD_BYTES:
+        temp_path: Path | None = None
+        completed = False
+        try:
+            with tempfile.NamedTemporaryFile(delete=False, suffix=suffix) as temp_file:
+                temp_path = Path(temp_file.name)
+                size = 0
+                while chunk := upload.file.read(1024 * 1024):
+                    size += len(chunk)
+                    if size > config.MAX_UPLOAD_BYTES:
+                        raise HTTPException(
+                            status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+                            detail="Upload is too large",
+                        )
+                    temp_file.write(chunk)
+            completed = True
+            return temp_path
+        finally:
+            if not completed and temp_path is not None:
                 temp_path.unlink(missing_ok=True)
-                raise HTTPException(
-                    status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
-                    detail="Upload is too large",
-                )
-            temp_file.write(chunk)
-        temp_file.close()
-
-        return temp_path
 
     def _extract_to(self, zip_path: Path, target: Path) -> Path:
         """Extract a ZIP file to *target*, or copy a single HTML file.
@@ -486,8 +487,7 @@ class ReleaseManager:
     def _validate_archive(self, archive: zipfile.ZipFile) -> None:
         """Validate ZIP archive for safety and compliance."""
         total_size = 0
-        file_count = 0
-        for member in archive.infolist():
+        for file_count, member in enumerate(archive.infolist(), start=1):
             member_path = Path(member.filename)
             if member_path.is_absolute() or ".." in member_path.parts:
                 raise HTTPException(
@@ -505,7 +505,11 @@ class ReleaseManager:
                     status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
                     detail="Unzipped site is too large",
                 )
-            file_count += 1
+            if file_count > config.MAX_FILES_PER_SITE:
+                raise HTTPException(
+                    status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+                    detail="Site package contains too many files",
+                )
 
     def _find_content_root(self, extracted_root: Path) -> Path:
         """Detect the actual content root, handling single-wrapper directories."""
@@ -555,4 +559,4 @@ class ReleaseManager:
                 release_path = Path(row["storage_path"])
                 if release_path.exists():
                     shutil.rmtree(release_path, ignore_errors=True)
-
+

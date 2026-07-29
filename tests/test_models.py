@@ -1,8 +1,7 @@
 """Unit tests for models.py — slugify, is_valid_slug, site_row_to_dict."""
 
-import pytest
 
-from app.models import site_row_to_dict, slugify, is_valid_slug
+from app.models import is_valid_slug, site_row_to_dict, slugify
 
 
 class TestSlugify:

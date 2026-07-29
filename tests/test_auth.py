@@ -1,10 +1,14 @@
 """API integration tests for authentication."""
 # See: relevant endpoint app/api/auth.py
 
-import pytest
 
 from app import config
-from app.auth import hash_password, verify_password, create_session_token, parse_session_token
+from app.auth import (
+    create_session_token,
+    hash_password,
+    parse_session_token,
+    verify_password,
+)
 from app.database import db_session
 
 
@@ -20,8 +24,8 @@ class TestPasswordHashing:
         assert not verify_password("wrong", pw, salt)
 
     def test_different_salts(self):
-        pw1, salt1 = hash_password("same")
-        pw2, salt2 = hash_password("same")
+        pw1, _salt1 = hash_password("same")
+        pw2, _salt2 = hash_password("same")
         assert pw1 != pw2  # different salts → different hashes
 
 

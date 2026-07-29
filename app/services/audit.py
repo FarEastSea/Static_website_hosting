@@ -4,7 +4,7 @@ Records administrative actions for security review and troubleshooting.
 """
 
 import logging
-from dataclasses import dataclass, asdict
+from dataclasses import dataclass
 
 from app.database import db_session
 

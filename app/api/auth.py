@@ -2,9 +2,15 @@ from fastapi import APIRouter, Depends, Request, Response
 from pydantic import BaseModel
 
 from app import config
-from app.auth import SESSION_COOKIE, create_session_token, require_admin, verify_password
+from app.auth import (
+    SESSION_COOKIE,
+    create_session_token,
+    require_admin,
+    verify_password,
+)
 from app.database import db_session
-from app.services.audit import AuditEntry, log as audit_log
+from app.services.audit import AuditEntry
+from app.services.audit import log as audit_log
 from app.services.rate_limiter import RateLimiter
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])

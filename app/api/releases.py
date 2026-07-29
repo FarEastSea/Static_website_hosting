@@ -7,15 +7,12 @@ Provides versioned release lifecycle for sites:
 - Delete an old release
 """
 
-from typing import Annotated
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, status
+from fastapi import APIRouter, Depends, HTTPException, status
 
 from app.auth import require_admin
-from app.database import db_session
-from app.models import is_valid_slug, site_row_to_dict
+from app.models import is_valid_slug
 from app.services.release_manager import ReleaseManager
-from app.services.site_locker import SiteLocker
 
 router = APIRouter(prefix="/api/sites/{slug}/releases", tags=["releases"])
 

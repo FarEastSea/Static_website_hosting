@@ -1,10 +1,10 @@
-from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, Field
 
 from app.auth import hash_password, require_admin
 from app.database import db_session
-from app.services.audit import AuditEntry, log as audit_log
-from app.models import is_valid_slug
+from app.services.audit import AuditEntry
+from app.services.audit import log as audit_log
 
 router = APIRouter(prefix="/api/users", tags=["users"])
 

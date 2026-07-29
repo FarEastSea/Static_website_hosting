@@ -1,4 +1,5 @@
 import base64
+import binascii
 import hashlib
 import hmac
 import os
@@ -42,15 +43,17 @@ def parse_session_token(token: str | None) -> dict[str, Any] | None:
     try:
         raw = base64.urlsafe_b64decode(token.encode("ascii")).decode("utf-8")
         user_id, username, expires_at, signature = raw.rsplit(":", 3)
-    except Exception:
+        parsed_user_id = int(user_id)
+        parsed_expires_at = int(expires_at)
+    except (binascii.Error, UnicodeError, ValueError):
         return None
 
     payload = f"{user_id}:{username}:{expires_at}"
     if not hmac.compare_digest(signature, _sign(payload)):
         return None
-    if int(expires_at) < int(time.time()):
+    if parsed_expires_at < int(time.time()):
         return None
-    return {"id": int(user_id), "username": username, "expires_at": int(expires_at)}
+    return {"id": parsed_user_id, "username": username, "expires_at": parsed_expires_at}
 
 
 def require_admin(session: str | None = Cookie(default=None, alias=SESSION_COOKIE)) -> dict[str, Any]:

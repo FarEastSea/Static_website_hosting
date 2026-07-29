@@ -8,8 +8,6 @@ for atomic, versioned deployments.
 import datetime
 import logging
 import shutil
-import tempfile
-import zipfile
 from pathlib import Path
 
 from fastapi import HTTPException, UploadFile, status
@@ -61,7 +59,7 @@ class SiteStorage:
         except ValueError as exc:
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid site storage path") from exc
 
-        timestamp = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
+        timestamp = datetime.datetime.now(datetime.UTC).strftime("%Y%m%d_%H%M%S")
         recycle_path = config.RECYCLE_DIR / f"{slug}_{timestamp}"
         recycle_path.parent.mkdir(parents=True, exist_ok=True)
 
