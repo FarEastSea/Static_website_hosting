@@ -1,31 +1,61 @@
 [build-system]
-requires = ["setuptools>=64"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "static-site-manager"
-version = "0.2.0"
-description = "Lightweight static site hosting and management system"
-requires-python = ">=3.11"
+name = "atlas-static-sites"
+version = "2.0.0"
+description = "自托管静态网页托管管理系统"
+readme = "README.md"
+requires-python = ">=3.12"
 dependencies = [
-    "fastapi>=0.115.0",
-    "uvicorn[standard]>=0.30.0",
-    "python-multipart>=0.0.12",
-    "python-dotenv>=1.0.0",
+  "alembic",
+  "argon2-cffi",
+  "fastapi",
+  "pydantic-settings",
+  "python-multipart",
+  "sqlalchemy",
+  "uvicorn[standard]",
 ]
 
 [project.optional-dependencies]
 dev = [
-    "pytest>=8",
-    "pytest-cov>=5",
-    "httpx2>=0.1.0",
-    "ruff>=0.6",
-    "black>=24",
+  "black",
+  "httpx",
+  "mypy",
+  "pytest",
+  "pytest-cov",
+  "ruff",
 ]
 
+[project.scripts]
+atlas = "atlas.cli:main"
+
 [tool.setuptools.packages.find]
-include = ["app*"]
+include = ["atlas*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "--strict-markers --basetemp=.test-tmp -p no:cacheprovider"
+
+[tool.black]
+line-length = 100
+target-version = ["py312"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
 
 [tool.ruff.lint]
-# FastAPI intentionally declares dependencies as default values.
+select = ["E", "F", "I", "B", "UP", "SIM"]
 ignore = ["B008"]
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+plugins = ["pydantic.mypy", "sqlalchemy.ext.mypy.plugin"]
+exclude = ["migrations"]
+
+[[tool.mypy.overrides]]
+module = ["alembic.*"]
+ignore_missing_imports = true

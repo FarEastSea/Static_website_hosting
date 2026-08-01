@@ -1,96 +1,70 @@
-"""Pytest configuration and fixtures for Static Site Manager API tests."""
+from __future__ import annotations
 
-import os
-import tempfile
+import io
+import zipfile
+from collections.abc import Iterator
 from pathlib import Path
+from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
 
-# Set test environment BEFORE importing app modules
-os.environ["SSM_ENV"] = "development"
-os.environ["SSM_DATA_DIR"] = tempfile.mkdtemp(prefix="ssm-test-")
-os.environ["SSM_SESSION_SECRET"] = "test-secret-not-for-production"
-os.environ["SSM_ADMIN_USERNAME"] = "admin"
-os.environ["SSM_ADMIN_PASSWORD"] = "admin123"
-os.environ["SSM_ADMIN_HOSTS"] = "testadmin.example.com"
-os.environ["SSM_SITES_HOSTS"] = "testsites.example.com"
-os.environ["SSM_LOGIN_RATE_LIMIT"] = "100"
-
-from app.database import db_session, init_db
-from app.main import app
-
-
-@pytest.fixture(autouse=True)
-def _reset_database():
-    """Create a fresh database and clean filesystem for each test."""
-    init_db()
-    yield
-    import shutil
-
-    from app import config
-
-    data_dir = config.DATA_DIR
-    for sub in ("sites", "locks", "recycle_bin"):
-        path = data_dir / sub
-        if path.exists():
-            shutil.rmtree(path, ignore_errors=True)
-
-    with db_session() as db:
-        db.execute("DELETE FROM audit_logs")
-        db.execute("DELETE FROM site_releases")
-        db.execute("DELETE FROM site_links")
-        db.execute("DELETE FROM sites")
-        db.execute("DELETE FROM users WHERE username != 'admin'")
-        from app.auth import hash_password
-        pw, salt = hash_password("admin123")
-        db.execute(
-            "UPDATE users SET password_hash = ?, salt = ? WHERE username = 'admin'",
-            (pw, salt),
-        )
+from atlas.core.config import Settings
+from atlas.main import create_app
 
 
 @pytest.fixture
-def client():
-    """FastAPI TestClient with default headers."""
-    with TestClient(app) as c:
-        yield c
+def settings(tmp_path: Path) -> Settings:
+    return Settings(
+        data_dir=tmp_path / "data",
+        max_upload_bytes=1024 * 1024,
+        max_unzipped_bytes=2 * 1024 * 1024,
+        max_files_per_site=50,
+        max_releases_per_site=3,
+        login_rate_limit=3,
+        recycle_retention_days=7,
+    )
 
 
 @pytest.fixture
-def admin_client(client):
-    """TestClient pre-authenticated as admin via cookie jar."""
-    resp = client.post("/api/auth/login", json={"username": "admin", "password": "admin123"})
-    assert resp.status_code == 200, f"Login failed: {resp.text}"
-    return client
+def client(settings: Settings) -> Iterator[TestClient]:
+    with TestClient(create_app(settings)) as value:
+        yield value
 
 
 @pytest.fixture
-def sample_zip(tmp_path) -> Path:
-    """Create a minimal valid site ZIP."""
-    import zipfile
+def admin(client: TestClient) -> dict[str, Any]:
+    response = client.post(
+        "/api/v1/setup",
+        json={"username": "admin", "display_name": "管理员", "password": "correct-horse"},
+    )
+    assert response.status_code == 201, response.text
+    login = client.post(
+        "/api/v1/auth/login", json={"username": "admin", "password": "correct-horse"}
+    )
+    assert login.status_code == 200, login.text
+    return login.json()
 
-    zip_path = tmp_path / "test-site.zip"
-    with zipfile.ZipFile(zip_path, "w") as zf:
-        zf.writestr("index.html", "<html><body>Hello</body></html>")
-        zf.writestr("style.css", "body { color: red; }")
-    return zip_path
+
+def zip_upload(files: dict[str, str]) -> bytes:
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w") as archive:
+        for name, content in files.items():
+            archive.writestr(name, content)
+    return buffer.getvalue()
 
 
 @pytest.fixture
-def sample_html(tmp_path) -> Path:
-    """Create a single HTML file upload."""
-    html_path = tmp_path / "page.html"
-    html_path.write_text("<html><body>Single page</body></html>")
-    return html_path
-
-
-@pytest.fixture
-def malicious_zip(tmp_path) -> Path:
-    """ZIP with path traversal attempt."""
-    import zipfile
-
-    zip_path = tmp_path / "malicious.zip"
-    with zipfile.ZipFile(zip_path, "w") as zf:
-        zf.writestr("../../etc/passwd", "root:x:0:0:root")
-    return zip_path
+def published_site(client: TestClient, admin: dict[str, Any]) -> dict[str, Any]:
+    site = client.post(
+        "/api/v1/sites",
+        json={"slug": "demo-site", "name": "演示站点", "not_found_mode": "404"},
+    )
+    assert site.status_code == 201, site.text
+    release = client.post(
+        "/api/v1/sites/demo-site/releases",
+        files={"file": ("index.html", b"<h1>Atlas v1</h1>", "text/html")},
+        data={"description": "首个版本"},
+    )
+    assert release.status_code == 201, release.text
+    return {"site": site.json(), "release": release.json()}
