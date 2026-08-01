@@ -3,7 +3,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Request
 from sqlalchemy import select
 
-from atlas.api.deps import CurrentAdmin, Db, audit_service, auth_service
+from atlas.api.deps import CurrentAdmin, CurrentUser, Db, audit_service, auth_service
 from atlas.core.errors import AtlasError
 from atlas.core.security import ARGON2ID, PasswordPolicyError
 from atlas.models import User
@@ -74,12 +74,16 @@ def update_user(
     payload: UserUpdate,
     request: Request,
     db: Db,
-    admin: CurrentAdmin,
+    admin: CurrentUser,
     audit: Annotated[AuditService, Depends(audit_service)],
 ) -> User:
     user = db.get(User, user_id)
     if not user:
         raise AtlasError(404, "user_not_found", "用户不存在")
+    if admin.role != "admin" and admin.id != user_id:
+        raise AtlasError(403, "admin_required", "只能修改自己的个人资料")
+    if admin.role != "admin" and set(payload.model_fields_set) - {"display_name"}:
+        raise AtlasError(403, "admin_required", "角色与状态只能由管理员修改")
     _ensure_not_last_admin(db, user, payload)
     changes = payload.model_dump(exclude_unset=True)
     for key, value in changes.items():
@@ -127,13 +131,15 @@ def change_password(
     payload: PasswordUpdate,
     request: Request,
     db: Db,
-    admin: CurrentAdmin,
+    admin: CurrentUser,
     auth: Annotated[AuthService, Depends(auth_service)],
     audit: Annotated[AuditService, Depends(audit_service)],
 ) -> None:
     user = db.get(User, user_id)
     if not user:
         raise AtlasError(404, "user_not_found", "用户不存在")
+    if admin.role != "admin" and admin.id != user_id:
+        raise AtlasError(403, "admin_required", "只能修改自己的密码")
     try:
         user.password_hash = auth.passwords.hash(payload.password)
     except PasswordPolicyError as exc:

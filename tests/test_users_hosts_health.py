@@ -55,6 +55,43 @@ def test_audit_filter_and_health(client: TestClient, published_site: dict[str, o
     assert audit.json()["items"][0]["details_json"]["site"] == "demo-site"
 
 
+def test_editor_can_update_own_profile_and_password(
+    client: TestClient, admin: dict[str, object]
+) -> None:
+    created = client.post(
+        "/api/v1/users",
+        json={
+            "username": "editor",
+            "display_name": "编辑者",
+            "password": "editor-passwd",
+            "role": "editor",
+        },
+    ).json()
+    client.post("/api/v1/auth/logout")
+    assert (
+        client.post(
+            "/api/v1/auth/login",
+            json={"username": "editor", "password": "editor-passwd"},
+        ).status_code
+        == 200
+    )
+    assert (
+        client.patch(f"/api/v1/users/{created['id']}", json={"display_name": "新名称"}).status_code
+        == 200
+    )
+    assert (
+        client.patch(f"/api/v1/users/{admin['id']}", json={"display_name": "越权"}).status_code
+        == 403
+    )
+    assert (
+        client.post(
+            f"/api/v1/users/{created['id']}/password",
+            json={"password": "editor-new-pass"},
+        ).status_code
+        == 204
+    )
+
+
 def test_host_isolation_and_admin_redirect(tmp_path: Path) -> None:
     settings = Settings(
         data_dir=tmp_path / "host-data",
