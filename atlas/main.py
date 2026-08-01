@@ -22,6 +22,7 @@ from atlas.db.session import create_database_engine, create_session_factory
 from atlas.middleware.host_filter import HostFilterMiddleware
 from atlas.middleware.request_context import RequestContextMiddleware
 from atlas.middleware.security import SecurityHeadersMiddleware
+from atlas.migration import migrate_legacy
 from atlas.models import User
 from atlas.services.audit import AuditService
 from atlas.services.auth import AuthService
@@ -72,7 +73,20 @@ def create_app(config: Settings | None = None) -> FastAPI:
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         settings.ensure_directories()
-        upgrade_database(settings.database_path)
+        legacy_database = settings.data_dir / "app.db"
+        if (
+            settings.auto_migrate
+            and not settings.database_path.exists()
+            and legacy_database.is_file()
+        ):
+            try:
+                migrate_legacy(settings, settings.data_dir)
+            except Exception:
+                for suffix in ("", "-wal", "-shm"):
+                    Path(f"{settings.database_path}{suffix}").unlink(missing_ok=True)
+                raise
+        else:
+            upgrade_database(settings.database_path)
         engine = create_database_engine(settings)
         app.state.session_factory = create_session_factory(engine)
         app.state.storage_service = StorageService(settings)
