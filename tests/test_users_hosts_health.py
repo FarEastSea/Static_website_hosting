@@ -6,10 +6,11 @@ from pathlib import Path
 from fastapi.testclient import TestClient
 from sqlalchemy import select
 
-from atlas.core.config import Settings
+from atlas.core.config import Settings, get_settings
 from atlas.db.base import utcnow
 from atlas.main import create_app
 from atlas.models import RecycleItem
+from tests.conftest import zip_upload
 
 
 def test_user_management_and_last_admin_guard(client: TestClient, admin: dict[str, object]) -> None:
@@ -131,13 +132,42 @@ def test_release_limit_prunes_old_non_active(tmp_path: Path) -> None:
         client.post("/api/v1/auth/login", json={"username": "admin", "password": "correct-horse"})
         client.post("/api/v1/sites", json={"slug": "prune-site", "name": "剪枝"})
         ids = []
-        for version in range(3):
+        for version in range(2):
             response = client.post(
                 "/api/v1/sites/prune-site/releases",
                 files={"file": ("index.html", f"v{version}".encode(), "text/html")},
             )
             assert response.status_code == 201, response.text
             ids.append(response.json()["id"])
+        rejected = client.post(
+            "/api/v1/sites/prune-site/releases",
+            files={
+                "file": (
+                    "missing-entry.zip",
+                    zip_upload({"readme.txt": "invalid"}),
+                    "application/zip",
+                )
+            },
+        )
+        assert rejected.status_code == 400
+        assert [
+            item["version"] for item in client.get("/api/v1/sites/prune-site/releases").json()
+        ] == [2, 1]
+        third = client.post(
+            "/api/v1/sites/prune-site/releases",
+            files={"file": ("index.html", b"v2", "text/html")},
+        )
+        assert third.status_code == 201
         releases = client.get("/api/v1/sites/prune-site/releases").json()
         assert [item["version"] for item in releases] == [3, 2]
         assert client.get(f"/api/v1/releases/{ids[0]}").status_code == 404
+
+
+def test_comma_separated_hosts_and_legacy_environment(monkeypatch, tmp_path: Path) -> None:
+    monkeypatch.setenv("ATLAS_ADMIN_HOSTS", "admin.example.test,ops.example.test")
+    monkeypatch.setenv("SSM_SITES_HOSTS", "sites.example.test")
+    monkeypatch.setenv("SSM_DATA_DIR", str(tmp_path / "legacy-env-data"))
+    settings = get_settings()
+    assert settings.admin_hosts == ["admin.example.test", "ops.example.test"]
+    assert settings.sites_hosts == ["sites.example.test"]
+    assert settings.data_dir == (tmp_path / "legacy-env-data").resolve()

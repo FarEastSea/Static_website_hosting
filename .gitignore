@@ -43,11 +43,21 @@ data/*.sqlite3-*
 data/sites/*
 !data/sites/.gitkeep
 data/recycle_bin/
-data/locks/
+data/storage/sites/*
+!data/storage/sites/.gitkeep
+data/storage/recycle/*
+!data/storage/recycle/.gitkeep
+data/storage/tmp/*
+data/locks/*
+!data/locks/.gitkeep
 *.log
 logs/
 tmp/
 temp/
+web/dist/
+web/node_modules/
+!data/storage/tmp/
+!data/storage/tmp/.gitkeep
 # Local agent/tool state
 .omc/
 .agents/

@@ -4,10 +4,10 @@ import logging
 import os
 from functools import cached_property
 from pathlib import Path
-from typing import Any
+from typing import Annotated, Any
 
 from pydantic import Field, field_validator, model_validator
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 logger = logging.getLogger("atlas.config")
 
@@ -37,6 +37,17 @@ def _legacy_environment() -> dict[str, Any]:
         if old_name in os.environ and new_name not in os.environ:
             values[new_suffix.lower()] = os.environ[old_name]
             logger.warning("%s 已弃用，请改用 %s", old_name, new_name)
+    if "SSM_SESSION_SECRET" in os.environ:
+        logger.warning("SSM_SESSION_SECRET 已弃用且不再使用；升级后现有会话会失效")
+    if "data_dir" not in values and "ATLAS_DATA_DIR" not in os.environ:
+        legacy_database = os.environ.get("SSM_DB_PATH")
+        legacy_sites = os.environ.get("SSM_SITES_DIR")
+        if legacy_database:
+            values["data_dir"] = str(Path(legacy_database).expanduser().parent)
+            logger.warning("SSM_DB_PATH 已弃用；v2 已从其父目录推导 ATLAS_DATA_DIR")
+        elif legacy_sites:
+            values["data_dir"] = str(Path(legacy_sites).expanduser().parent)
+            logger.warning("SSM_SITES_DIR 已弃用；v2 已从其父目录推导 ATLAS_DATA_DIR")
     return values
 
 
@@ -50,8 +61,8 @@ class Settings(BaseSettings):
 
     env: str = "development"
     data_dir: Path = Path("data")
-    admin_hosts: list[str] = Field(default_factory=list)
-    sites_hosts: list[str] = Field(default_factory=list)
+    admin_hosts: Annotated[list[str], NoDecode] = Field(default_factory=list)
+    sites_hosts: Annotated[list[str], NoDecode] = Field(default_factory=list)
     force_secure_cookies: bool = False
     max_upload_bytes: int = 50 * 1024 * 1024
     max_unzipped_bytes: int = 200 * 1024 * 1024

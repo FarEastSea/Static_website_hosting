@@ -17,7 +17,7 @@ export function DashboardPage() {
     queryFn: async () => {
       const [sitesPage, audit] = await Promise.all([
         api.sites('?page_size=100'),
-        api.audit('?page_size=8'),
+        api.audit('?page_size=8').catch(() => ({ items: [], total: 0, page: 1, page_size: 8 })),
       ])
       const releases = (
         await Promise.all(sitesPage.items.map((site) => api.releases(site.slug)))

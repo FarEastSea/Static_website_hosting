@@ -1,5 +1,6 @@
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
+import { cn } from '@/lib/utils'
 import { Activity, Archive, FileUp, Home, Search, Settings, Users, Webhook } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router'
@@ -22,6 +23,7 @@ export function CommandPalette({
   onOpenChange: (open: boolean) => void
 }) {
   const [query, setQuery] = useState('')
+  const [activeIndex, setActiveIndex] = useState(0)
   const navigate = useNavigate()
   const filtered = useMemo(
     () => commands.filter((command) => command.label.toLowerCase().includes(query.toLowerCase())),
@@ -36,6 +38,7 @@ export function CommandPalette({
       open={open}
       onOpenChange={(value) => {
         if (!value) setQuery('')
+        if (!value) setActiveIndex(0)
         onOpenChange(value)
       }}
     >
@@ -49,15 +52,36 @@ export function CommandPalette({
             className="border-0 bg-transparent pl-9 shadow-none"
             placeholder="搜索页面或操作…"
             value={query}
-            onChange={(event) => setQuery(event.target.value)}
+            onChange={(event) => {
+              setQuery(event.target.value)
+              setActiveIndex(0)
+            }}
+            onKeyDown={(event) => {
+              if (event.key === 'ArrowDown') {
+                event.preventDefault()
+                setActiveIndex((value) => Math.min(value + 1, filtered.length - 1))
+              }
+              if (event.key === 'ArrowUp') {
+                event.preventDefault()
+                setActiveIndex((value) => Math.max(value - 1, 0))
+              }
+              if (event.key === 'Enter' && filtered[activeIndex]) {
+                event.preventDefault()
+                choose(filtered[activeIndex].path)
+              }
+            }}
           />
         </div>
         <div className="mt-1 max-h-72 overflow-auto border-t border-zinc-800 p-1">
-          {filtered.map((command) => (
+          {filtered.map((command, index) => (
             <button
               key={command.path}
-              className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sm text-zinc-300 hover:bg-zinc-800 hover:text-white"
+              className={cn(
+                'flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sm text-zinc-300 hover:bg-zinc-800 hover:text-white',
+                index === activeIndex && 'bg-zinc-800 text-white',
+              )}
               onClick={() => choose(command.path)}
+              onMouseEnter={() => setActiveIndex(index)}
             >
               <command.icon className="size-4 text-zinc-500" />
               {command.label}

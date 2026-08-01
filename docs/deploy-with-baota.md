@@ -1,111 +1,106 @@
-# 宝塔面板部署指南
+# 使用宝塔部署 Atlas v2
 
-本指南使用两个域名指向同一个 Atlas 服务，以隔离管理后台和用户上传的静态内容。
+本文采用单 Uvicorn 进程加宝塔 Nginx 双域名反向代理。HTTPS、证书续期和 HTTP 跳转全部由宝塔管理，Atlas 应用内不处理证书。
 
-## 1. 准备项目
+## 目录和账号
 
-服务器需要 Python 3.11+ 和 Nginx。在宝塔终端中执行：
+示例部署目录为 `/www/wwwroot/atlas`，运行账号为 `www`：
 
-```bash
-cd /www/wwwroot/static-site-manager
-python3 -m venv .venv
-source .venv/bin/activate
-pip install -e .
+```text
+/www/wwwroot/atlas/
+├── atlas/
+├── migrations/
+├── web/dist/
+├── data/
+├── alembic.ini
+├── pyproject.toml
+└── .env
 ```
 
-这是唯一必需的项目安装步骤；管理员账号在服务启动后的网页向导中创建。
-
-## 2. 设置生产环境
-
-复制示例配置：
+让运行账号拥有 `data/` 的读写权限，代码和 `web/dist` 只需读取权限。
 
 ```bash
-cp .env.example .env
+chown -R www:www /www/wwwroot/atlas/data
+chmod -R u+rwX,go-rwx /www/wwwroot/atlas/data
 ```
 
-编辑 `.env`，至少修改以下值：
+## 安装和构建
+
+```bash
+cd /www/wwwroot/atlas
+python3.12 -m venv .venv
+. .venv/bin/activate
+python -m pip install --upgrade pip
+python -m pip install .
+
+cd web
+pnpm install --frozen-lockfile
+pnpm build
+cd ..
+```
+
+复制 `.env.example` 为 `.env`，至少修改：
 
 ```dotenv
-SSM_ENV=production
-SSM_SESSION_SECRET=替换为随机且足够长的字符串
-SSM_ADMIN_HOSTS=admin.yourdomain.com
-SSM_SITES_HOSTS=sites.yourdomain.com
-SSM_FORCE_SECURE_COOKIES=1
+ATLAS_ENV=production
+ATLAS_DATA_DIR=/www/wwwroot/atlas/data
+ATLAS_ADMIN_HOSTS=admin.example.com
+ATLAS_SITES_HOSTS=sites.example.com
+ATLAS_FORCE_SECURE_COOKIES=1
+ATLAS_AUTO_MIGRATE=1
+ATLAS_LOG_LEVEL=INFO
 ```
 
-可用以下命令生成 Session 密钥：
+生产环境缺少双域名或使用常见默认初始化密码时，Atlas 会拒绝启动。原服务器仍可保留 `SSM_` 变量，v2 会兼容读取并打印弃用提示；迁移完成后再逐步改名。`SSM_SESSION_SECRET` 不再使用，切换后所有用户需重新登录。
+
+## Uvicorn 进程
+
+在宝塔“进程守护管理器”创建一个进程：
 
 ```bash
-python3 -c "import secrets; print(secrets.token_hex(32))"
+/www/wwwroot/atlas/.venv/bin/uvicorn atlas.main:app \
+  --host 127.0.0.1 \
+  --port 8000 \
+  --workers 1 \
+  --proxy-headers \
+  --forwarded-allow-ips 127.0.0.1
 ```
 
-无需配置管理员用户名和密码。首次通过管理域名访问 `/admin` 时，网页会引导创建首位管理员。自动化部署如需跳过向导，才同时设置 `SSM_ADMIN_USERNAME` 与 `SSM_ADMIN_PASSWORD`。
+工作目录设为 `/www/wwwroot/atlas`，运行用户设为 `www`，开启开机启动和异常重启。不要配置多个 worker；SQLite、文件发布锁和后台回收任务按单进程部署模型设计。
 
-生产模式会在启动时校验 Session 密钥和双域名设置，缺少安全配置时会拒绝启动。
+首次启动会执行 `alembic upgrade head`。如果同一 data 目录含 v1 `app.db` 且还没有 `atlas.db`，默认先自动迁移；失败时进程不会监听端口，详情在 `data/migration-report-*.json` 和同名 `.log`。
 
-## 3. 配置 Python 项目
+## 创建两个站点
 
-在宝塔“Python 项目管理器”中添加项目：
+在宝塔创建：
 
-- 项目路径：`/www/wwwroot/static-site-manager`
-- Python 环境：项目内 `.venv`
-- 启动命令：`.venv/bin/uvicorn app.main:app --host 127.0.0.1 --port 8000`
-- 勾选开机启动和进程守护
+1. `admin.example.com`：管理控制台和 `/api/v1`；
+2. `sites.example.com`：只允许 `/sites/`、`/api/runtime/`、`/api/v1/health/`。
 
-如果项目管理器支持环境变量，也可直接在那里填写上述 `SSM_*` 配置而不创建 `.env`。
+两个站点都不需要 PHP。分别在宝塔申请证书并启用“强制 HTTPS”。然后把 [deploy/nginx-atlas.conf](../deploy/nginx-atlas.conf) 中对应 server 的 location 内容合并到宝塔生成的配置；不要覆盖宝塔维护的证书路径。
 
-## 4. 配置两个反向代理
+反向代理必须保留原始 Host 和协议，否则 Atlas 无法执行双域名隔离和安全 Cookie 策略。管理域名访问 `/sites/` 时，Atlas 会跳转到站点域名；站点域名访问控制台或管理 API 会返回 404。
 
-在宝塔中分别创建：
-
-- `admin.yourdomain.com`：管理后台。
-- `sites.yourdomain.com`：公开静态站点。
-
-两者都反向代理到 `http://127.0.0.1:8000`，并传递这些请求头：
-
-```nginx
-proxy_set_header Host $host;
-proxy_set_header X-Real-IP $remote_addr;
-proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-proxy_set_header X-Forwarded-Proto $scheme;
-proxy_set_header X-Forwarded-Host $host;
-```
-
-为两个域名申请并启用 HTTPS。管理域名可访问管理 API；站点域名只允许 `/sites/*`、`/api/runtime/*` 和健康检查接口。
-
-## 5. 完成网页初始化
-
-1. 打开 `https://admin.yourdomain.com/admin`。
-2. 在首次运行向导中填写管理员用户名和强密码。
-3. 完成后会自动登录，可直接上传第一个站点。
-
-初始化接口在已有任意用户后立即关闭，不能用来覆盖或创建第二个首位管理员。
-
-## 6. 验证与维护
+## 验证
 
 ```bash
-curl http://127.0.0.1:8000/api/health/live
-curl http://127.0.0.1:8000/api/health/ready
+curl -fsS http://127.0.0.1:8000/api/v1/health/live
+curl -fsS http://127.0.0.1:8000/api/v1/health/ready
+
+curl -I https://admin.example.com/
+curl -I https://sites.example.com/api/v1/health/ready
+curl -I https://sites.example.com/api/v1/sites       # 应为 404
+curl -I https://admin.example.com/sites/example/     # 应跳转到站点域名
 ```
 
-更新项目：
+登录控制台后发布一个测试站点，验证 `/sites/{slug}/` 和 `/api/runtime/{slug}.json`。检查公开 HTML 响应带有 sandbox CSP，管理端响应带有严格 CSP 和 `X-Request-ID`。
+
+## 更新与回滚
+
+更新前备份整个 `data/`，然后停止 Uvicorn、更新代码、安装依赖、重新构建 `web/dist`，最后执行：
 
 ```bash
-cd /www/wwwroot/static-site-manager
-git pull
-source .venv/bin/activate
-pip install -e .
-# 随后在宝塔中重启 Python 项目
+.venv/bin/alembic upgrade head
 ```
 
-定期备份整个 `data/` 目录，它同时包含 SQLite 数据库和站点文件。
-
-## 常见问题
-
-| 现象 | 处理方式 |
-| --- | --- |
-| 生产模式启动失败 | 检查 `.env` 中 Session 密钥、两个域名和 Secure Cookie 配置 |
-| 首次打开只显示登录页 | 数据库中已有用户；使用已有账号登录 |
-| 登录成功后仍回到登录页 | 确认入口确实使用 HTTPS，且代理传递 `X-Forwarded-Proto` |
-| 站点域名访问管理 API 返回 404 | 这是预期的域名隔离行为 |
-| 图片或样式不加载 | 站点资源应使用相对路径，不要写死根路径 |
+再启动 Uvicorn并检查 ready。v1 到 v2 的专项回滚见 [migration-from-v1.md](migration-from-v1.md)。普通 v2 更新回滚时，应同时恢复同一时间点的代码、`atlas.db` 和 `storage/`。

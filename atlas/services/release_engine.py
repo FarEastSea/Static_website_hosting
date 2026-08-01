@@ -33,41 +33,49 @@ class ReleaseEngine:
         suffix = Path(upload.filename or "").suffix.lower()
         if suffix not in ALLOWED_UPLOADS:
             raise AtlasError(400, "unsupported_upload", "只接受 .zip、.htm 或 .html 文件")
-        current_count = int(
-            db.scalar(select(func.count()).select_from(Release).where(Release.site_id == site.id))
-            or 0
-        )
-        if current_count >= self.settings.max_releases_per_site:
-            self._prune_oldest(db, site, needed=1)
-        version = (
-            int(db.scalar(select(func.max(Release.version)).where(Release.site_id == site.id)) or 0)
-            + 1
-        )
-        rel_path = f"releases/{version}"
-        destination = self.storage.release_root(site.slug, rel_path)
-        with self.storage.site_lock(site.slug):
-            staging = Path(tempfile.mkdtemp(prefix=f"{site.slug}-", dir=self.settings.tmp_dir))
-            try:
-                incoming = staging / f"upload{suffix}"
-                self._stream_upload(upload, incoming)
-                extracted = staging / "content"
-                extracted.mkdir()
-                if suffix == ".zip":
-                    self._extract_zip(incoming, extracted)
-                else:
-                    shutil.copy2(incoming, extracted / "index.html")
-                content_root = self._normalized_content_root(extracted)
-                manifest, total_size, checksum = build_manifest(content_root)
-                if len(manifest) > self.settings.max_files_per_site:
-                    raise AtlasError(400, "too_many_files", "文件数量超过配置上限")
-                if total_size > self.settings.max_unzipped_bytes:
-                    raise AtlasError(400, "unpacked_too_large", "解压后内容超过配置上限")
-                if not (content_root / site.entry_file).is_file():
-                    raise AtlasError(400, "entry_missing", f"找不到入口文件 {site.entry_file}")
+        staging = Path(tempfile.mkdtemp(prefix=f"{site.slug}-", dir=self.settings.tmp_dir))
+        destination: Path | None = None
+        moved = False
+        try:
+            incoming = staging / f"upload{suffix}"
+            self._stream_upload(upload, incoming)
+            extracted = staging / "content"
+            extracted.mkdir()
+            if suffix == ".zip":
+                self._extract_zip(incoming, extracted)
+            else:
+                shutil.copy2(incoming, extracted / "index.html")
+            content_root = self._normalized_content_root(extracted)
+            manifest, total_size, checksum = build_manifest(content_root)
+            if len(manifest) > self.settings.max_files_per_site:
+                raise AtlasError(400, "too_many_files", "文件数量超过配置上限")
+            if total_size > self.settings.max_unzipped_bytes:
+                raise AtlasError(400, "unpacked_too_large", "解压后内容超过配置上限")
+            if not (content_root / site.entry_file).is_file():
+                raise AtlasError(400, "entry_missing", f"找不到入口文件 {site.entry_file}")
+            with self.storage.site_lock(site.slug):
+                current_count = int(
+                    db.scalar(
+                        select(func.count()).select_from(Release).where(Release.site_id == site.id)
+                    )
+                    or 0
+                )
+                version = (
+                    int(
+                        db.scalar(
+                            select(func.max(Release.version)).where(Release.site_id == site.id)
+                        )
+                        or 0
+                    )
+                    + 1
+                )
+                rel_path = f"releases/{version}"
+                destination = self.storage.release_root(site.slug, rel_path)
                 destination.parent.mkdir(parents=True, exist_ok=True)
                 if destination.exists():
                     raise AtlasError(409, "release_exists", "版本目录已存在")
                 shutil.move(str(content_root), destination)
+                moved = True
                 release = Release(
                     site_id=site.id,
                     version=version,
@@ -82,14 +90,18 @@ class ReleaseEngine:
                 db.add(release)
                 db.flush()
                 site.active_release_id = release.id
+                db.flush()
+                excess = current_count + 1 - self.settings.max_releases_per_site
+                if excess > 0:
+                    self._prune_oldest(db, site, needed=excess)
                 self.storage.switch_current(site.slug, rel_path)
                 return release
-            except Exception:
-                if destination.exists():
-                    shutil.rmtree(destination)
-                raise
-            finally:
-                shutil.rmtree(staging, ignore_errors=True)
+        except Exception:
+            if moved and destination is not None:
+                shutil.rmtree(destination, ignore_errors=True)
+            raise
+        finally:
+            shutil.rmtree(staging, ignore_errors=True)
 
     def activate(self, site: Site, release: Release) -> None:
         if release.site_id != site.id:
@@ -119,7 +131,10 @@ class ReleaseEngine:
         if len(candidates) < needed:
             raise AtlasError(409, "release_limit", "版本数已达上限，且没有可剪枝的旧版本")
         for release in candidates:
-            self.delete(db, site, release)
+            shutil.rmtree(
+                self.storage.release_root(site.slug, release.rel_path), ignore_errors=True
+            )
+            db.delete(release)
         db.flush()
 
     def _stream_upload(self, upload: UploadFile, target: Path) -> None:
