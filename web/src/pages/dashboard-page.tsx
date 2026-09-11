@@ -14,22 +14,19 @@ import { formatBytes, formatDate } from '@/lib/utils'
 export function DashboardPage() {
   const dashboard = useQuery({
     queryKey: ['dashboard'],
-    queryFn: async () => {
-      const [sitesPage, audit] = await Promise.all([
-        api.sites('?page_size=100'),
-        api.audit('?page_size=8').catch(() => ({ items: [], total: 0, page: 1, page_size: 8 })),
-      ])
-      const releases = (
-        await Promise.all(sitesPage.items.map((site) => api.releases(site.slug)))
-      ).flat()
-      return { sites: sitesPage.items, audit: audit.items, releases }
-    },
+    queryFn: api.overview,
   })
   if (dashboard.isLoading) return <DashboardSkeleton />
   if (!dashboard.data)
     return <ErrorView message="无法加载概览数据" retry={() => dashboard.refetch()} />
-  const { sites, releases, audit } = dashboard.data
-  const totalSize = releases.reduce((sum, release) => sum + release.total_size, 0)
+  const {
+    site_count,
+    active_site_count,
+    release_count,
+    total_size,
+    recent_release_dates,
+    recent_audit: audit,
+  } = dashboard.data
   const now = new Date()
   const trend = Array.from({ length: 7 }, (_, offset) => {
     const day = new Date(now)
@@ -39,26 +36,26 @@ export function DashboardPage() {
     next.setDate(next.getDate() + 1)
     return {
       label: `${day.getMonth() + 1}/${day.getDate()}`,
-      value: releases.filter((release) => {
-        const value = new Date(release.created_at)
+      value: recent_release_dates.filter((date) => {
+        const value = new Date(date)
         return value >= day && value < next
       }).length,
     }
   })
   const max = Math.max(1, ...trend.map((item) => item.value))
   const metrics = [
-    { label: '站点总数', value: sites.length, icon: Webhook, note: '未包含回收站' },
+    { label: '站点总数', value: site_count, icon: Webhook, note: '未包含回收站' },
     {
       label: '在线站点',
-      value: sites.filter((site) => site.is_active).length,
+      value: active_site_count,
       icon: Globe2,
       note: '可公开访问',
     },
     {
       label: '存储占用',
-      value: formatBytes(totalSize),
+      value: formatBytes(total_size),
       icon: HardDrive,
-      note: `${releases.length} 个版本`,
+      note: `${release_count} 个版本`,
     },
     {
       label: '近 7 天发布',

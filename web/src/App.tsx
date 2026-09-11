@@ -1,4 +1,10 @@
-import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query'
+import {
+  MutationCache,
+  QueryCache,
+  QueryClient,
+  QueryClientProvider,
+  useQuery,
+} from '@tanstack/react-query'
 import { lazy, Suspense } from 'react'
 import { Navigate, Outlet, Route, Routes, useLocation } from 'react-router'
 import { Toaster } from 'sonner'
@@ -38,7 +44,13 @@ const UsersPage = lazy(() =>
   import('@/pages/users-page').then((module) => ({ default: module.UsersPage })),
 )
 
+function handleAuthError(error: Error) {
+  if (error instanceof ApiError && error.status === 401) queryClient.setQueryData(['me'], null)
+}
+
 export const queryClient = new QueryClient({
+  queryCache: new QueryCache({ onError: handleAuthError }),
+  mutationCache: new MutationCache({ onError: handleAuthError }),
   defaultOptions: {
     queries: {
       staleTime: 20_000,
@@ -64,7 +76,8 @@ function Gate() {
       </div>
     )
   }
-  if (setup.data?.required) return <Navigate to="/setup" replace />
+  if (setup.data?.required)
+    return location.pathname === '/setup' ? <Outlet /> : <Navigate to="/setup" replace />
   if (location.pathname === '/setup') return <Navigate to={me.data ? '/' : '/login'} replace />
   if (!me.data && location.pathname !== '/login')
     return <Navigate to="/login" replace state={{ from: location.pathname }} />

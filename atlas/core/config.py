@@ -63,6 +63,7 @@ class Settings(BaseSettings):
     data_dir: Path = Path("data")
     admin_hosts: Annotated[list[str], NoDecode] = Field(default_factory=list)
     sites_hosts: Annotated[list[str], NoDecode] = Field(default_factory=list)
+    trust_forwarded_host: bool = False
     force_secure_cookies: bool = False
     max_upload_bytes: int = 50 * 1024 * 1024
     max_unzipped_bytes: int = 200 * 1024 * 1024
@@ -75,6 +76,7 @@ class Settings(BaseSettings):
     bootstrap_username: str | None = None
     bootstrap_password: str | None = None
     session_hours: int = 8
+    lock_stale_seconds: int = 300
 
     @field_validator("admin_hosts", "sites_hosts", mode="before")
     @classmethod
@@ -98,10 +100,13 @@ class Settings(BaseSettings):
             "login_rate_limit",
             "recycle_retention_days",
             "session_hours",
+            "lock_stale_seconds",
         )
         if any(getattr(self, name) <= 0 for name in positive):
             raise ValueError("容量、数量和保留期配置必须为正整数")
         if self.env.lower() == "production":
+            if not self.trust_forwarded_host:
+                logger.warning("未信任转发头；请确认代理已通过可信连接传递 HTTPS 协议信息")
             if not self.admin_hosts or not self.sites_hosts:
                 raise ValueError("生产环境必须配置 ATLAS_ADMIN_HOSTS 与 ATLAS_SITES_HOSTS")
             if set(self.admin_hosts) & set(self.sites_hosts):

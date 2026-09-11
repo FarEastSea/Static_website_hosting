@@ -1,4 +1,14 @@
-import type { AuditLog, LoginSession, Page, RecycleItem, Release, Site, User } from './types'
+import type {
+  AuditLog,
+  LoginSession,
+  Overview,
+  Page,
+  RecycleItem,
+  Release,
+  ReleaseSummary,
+  Site,
+  User,
+} from './types'
 
 export class ApiError extends Error {
   status: number
@@ -36,6 +46,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 }
 
 export const api = {
+  overview: () => request<Overview>('/api/v1/overview'),
   setupStatus: () => request<{ required: boolean }>('/api/v1/setup/status'),
   setup: (body: { username: string; display_name: string; password: string }) =>
     request<User>('/api/v1/setup', { method: 'POST', body: JSON.stringify(body) }),
@@ -52,7 +63,7 @@ export const api = {
   updateSite: (slug: string, body: Partial<Site>) =>
     request<Site>(`/api/v1/sites/${slug}`, { method: 'PATCH', body: JSON.stringify(body) }),
   deleteSite: (slug: string) => request<void>(`/api/v1/sites/${slug}`, { method: 'DELETE' }),
-  releases: (slug: string) => request<Release[]>(`/api/v1/sites/${slug}/releases`),
+  releases: (slug: string) => request<ReleaseSummary[]>(`/api/v1/sites/${slug}/releases`),
   releaseFiles: (id: number) =>
     request<{ release_id: number; checksum: string; files: Release['manifest_json'] }>(
       `/api/v1/releases/${id}/files`,

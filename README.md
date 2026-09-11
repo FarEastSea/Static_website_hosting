@@ -19,7 +19,8 @@ Atlas 是一个自托管的静态网页托管管理系统。它提供版本化�
 python3.12 -m venv .venv
 source .venv/bin/activate
 python -m pip install --upgrade pip
-python -m pip install -e '.[dev]'
+python -m pip install --require-hashes -r requirements-dev.lock
+python -m pip install --no-deps -e .
 
 cd web
 pnpm install --frozen-lockfile
@@ -60,6 +61,9 @@ pnpm build
 | `ATLAS_DATA_DIR` | `./data` | 数据库、存储、锁与迁移报告根目录 |
 | `ATLAS_ADMIN_HOSTS` | 空 | 管理域名列表；生产环境必填 |
 | `ATLAS_SITES_HOSTS` | 空 | 公开站点域名列表；生产环境必填且不能与管理域名重合 |
+| `ATLAS_TRUST_FORWARDED_HOST` | `false` | 仅在后端不可直连且代理覆盖转发头时开启；宝塔示例配置设为 `1` |
+| `ATLAS_SESSION_HOURS` | `8` | 会话有效小时数 |
+| `ATLAS_LOCK_STALE_SECONDS` | `300` | 兼容旧配置，现已不参与锁判断；内核在进程退出时自动释放锁 |
 | `ATLAS_FORCE_SECURE_COOKIES` | `false` | HTTPS 环境应设为 `1` |
 | `ATLAS_MAX_UPLOAD_BYTES` | `52428800` | 单次上传大小上限 |
 | `ATLAS_MAX_UNZIPPED_BYTES` | `209715200` | ZIP 解压后总大小上限 |
@@ -122,3 +126,17 @@ python -m atlas.cli migrate --legacy-data /www/wwwroot/atlas/data
 ## 许可证
 
 见 [LICENSE](LICENSE)。
+
+## 检查与依赖更新
+
+`/api/v1/health/live` 返回进程存活状态；`/api/v1/health/ready` 在数据库查询失败或存储目录缺失时返回 HTTP 503。它不是全盘文件完整性检查。
+
+Python 依赖范围定义在 `pyproject.toml`，完整解析结果在 `uv.lock`，pip 部署使用带哈希的 `requirements.lock`；开发检查使用 `requirements-dev.lock`。更新依赖后同步导出并运行全部检查：
+
+```bash
+uv lock --upgrade
+uv export --locked --no-dev --no-emit-project --format requirements-txt --output-file requirements.lock
+uv export --locked --extra dev --no-emit-project --format requirements-txt --output-file requirements-dev.lock
+```
+
+GitHub Actions 在 Windows 和 Linux 执行后端检查，在 Linux 执行前端严格类型检查、lint、测试及构建。`httpx2` 为当前 Starlette 测试客户端所用依赖，保留此名称。

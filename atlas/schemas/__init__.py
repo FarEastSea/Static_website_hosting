@@ -90,7 +90,9 @@ class SiteUpdate(BaseModel):
     is_active: bool | None = None
 
 
-class ReleaseRead(FromOrm):
+class ReleaseSummary(FromOrm):
+    """版本列表用的精简视图，不含可能包含数千条记录的 manifest。"""
+
     id: int
     site_id: int
     version: int
@@ -98,10 +100,13 @@ class ReleaseRead(FromOrm):
     file_count: int
     total_size: int
     checksum: str
-    manifest_json: list[dict[str, Any]]
     description: str
     created_by: int | None
     created_at: datetime
+
+
+class ReleaseRead(ReleaseSummary):
+    manifest_json: list[dict[str, Any]]
 
 
 class SiteRead(FromOrm):
@@ -114,8 +119,23 @@ class SiteRead(FromOrm):
     is_active: bool
     status: str
     active_release_id: int | None
+    total_size: int = 0
     created_at: datetime
     updated_at: datetime
+
+
+class AuditRead(FromOrm):
+    id: int
+    actor_id: int | None
+    actor_name: str
+    action: str
+    resource_type: str
+    resource_id: str | None
+    result: str
+    ip_address: str | None
+    request_id: str | None
+    details_json: dict[str, Any]
+    created_at: datetime
 
 
 class RecycleRead(FromOrm):
@@ -132,3 +152,14 @@ class Page(BaseModel):
     total: int
     page: int
     page_size: int
+
+
+class OverviewRead(BaseModel):
+    """概览页所需的全部聚合数据，避免前端逐站点拉取版本列表。"""
+
+    site_count: int
+    active_site_count: int
+    release_count: int
+    total_size: int
+    recent_release_dates: list[datetime]
+    recent_audit: list[AuditRead]

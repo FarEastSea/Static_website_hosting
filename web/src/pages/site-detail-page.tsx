@@ -40,7 +40,7 @@ import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { api, ApiError, uploadRelease } from '@/lib/api'
-import type { ManifestFile, Release, Site } from '@/lib/types'
+import type { ManifestFile, ReleaseSummary, Site } from '@/lib/types'
 import { cn, formatBytes, formatDate } from '@/lib/utils'
 
 export function SiteDetailPage() {
@@ -111,7 +111,7 @@ export function SiteDetailPage() {
   )
 }
 
-function Overview({ site, releases }: { site: Site; releases: Release[] }) {
+function Overview({ site, releases }: { site: Site; releases: ReleaseSummary[] }) {
   const active = releases.find((release) => release.id === site.active_release_id)
   return (
     <div className="grid gap-5 lg:grid-cols-3">
@@ -215,11 +215,16 @@ function ReleaseTimeline({
   loading,
 }: {
   site: Site
-  releases: Release[]
+  releases: ReleaseSummary[]
   loading: boolean
 }) {
   const queryClient = useQueryClient()
-  const [manifest, setManifest] = useState<Release | null>(null)
+  const [manifest, setManifest] = useState<ReleaseSummary | null>(null)
+  const files = useQuery({
+    queryKey: ['release-files', manifest?.id],
+    queryFn: () => api.releaseFiles(manifest!.id),
+    enabled: manifest !== null,
+  })
   const activate = useMutation({
     mutationFn: api.activateRelease,
     onSuccess: () => {
@@ -307,7 +312,11 @@ function ReleaseTimeline({
             </DialogDescription>
           </DialogHeader>
           <div className="max-h-[55vh] overflow-auto rounded-lg border border-zinc-800 bg-zinc-950 p-2 scrollbar-thin">
-            {manifest?.manifest_json.map((file) => (
+            {files.isLoading && <p role="status">正在加载文件清单…</p>}
+            {files.isError && (
+              <ErrorView message="文件清单加载失败" retry={() => files.refetch()} />
+            )}
+            {files.data?.files.map((file) => (
               <ManifestRow key={file.path} file={file} />
             ))}
           </div>

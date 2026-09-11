@@ -31,7 +31,8 @@ cd /www/wwwroot/atlas
 python3.12 -m venv .venv
 . .venv/bin/activate
 python -m pip install --upgrade pip
-python -m pip install .
+python -m pip install --require-hashes -r requirements.lock
+python -m pip install --no-deps .
 
 cd web
 pnpm install --frozen-lockfile
@@ -47,6 +48,7 @@ ATLAS_DATA_DIR=/www/wwwroot/atlas/data
 ATLAS_ADMIN_HOSTS=admin.example.com
 ATLAS_SITES_HOSTS=sites.example.com
 ATLAS_FORCE_SECURE_COOKIES=1
+ATLAS_TRUST_FORWARDED_HOST=1
 ATLAS_AUTO_MIGRATE=1
 ATLAS_LOG_LEVEL=INFO
 ```
@@ -104,3 +106,13 @@ curl -I https://admin.example.com/sites/example/     # 应跳转到站点域名
 ```
 
 再启动 Uvicorn并检查 ready。v1 到 v2 的专项回滚见 [migration-from-v1.md](migration-from-v1.md)。普通 v2 更新回滚时，应同时恢复同一时间点的代码、`atlas.db` 和 `storage/`。
+
+## 本次升级注意事项
+
+停止全部旧 Uvicorn 进程后再升级：锁协议已从删除过期文件改为内核锁，不支持新旧进程共用存储。残留 `.lock` 文件可保留；进程退出自动释放占用。`ATLAS_LOCK_STALE_SECONDS` 仅兼容读取，不再用于抢锁。
+
+代理必须覆盖 `X-Forwarded-Host` 和 `X-Forwarded-Proto`，并将 Uvicorn 绑定在回环地址，之后才设置 `ATLAS_TRUST_FORWARDED_HOST=1`。未开启时应用忽略这些原始头；Uvicorn 对可信代理已处理的协议仍有效。升级后验证管理域名跳转到站点域名仍为 HTTPS。
+
+Nginx 示例顶部的 `map`、`limit_req_zone`、`upstream` 放在 `http` 级别且只定义一次；每个站点再合并其 `server` 配置。管理 API、登录、公开资源分别限流，超限返回 429，健康探针不计入限流。`/assets/` 直接读取构建产物，缺失文件返回 404，仅成功响应长期缓存。HSTS 仅在 HTTPS 响应中发出。
+
+使用 `nginx -t` 校验后再重载；该配置在本地代码检查不能替代目标宝塔 Nginx 的实际验收。限流和响应头作用域依据 [Nginx 限流文档](https://nginx.org/en/docs/http/ngx_http_limit_req_module.html) 与 [响应头文档](https://nginx.org/en/docs/http/ngx_http_headers_module.html)。

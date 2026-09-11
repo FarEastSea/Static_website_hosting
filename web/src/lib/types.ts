@@ -22,7 +22,7 @@ export type Site = {
   updated_at: string
 }
 
-export type Release = {
+export type ReleaseSummary = {
   id: number
   site_id: number
   version: number
@@ -30,10 +30,20 @@ export type Release = {
   file_count: number
   total_size: number
   checksum: string
-  manifest_json: ManifestFile[]
   description: string
   created_by: number | null
   created_at: string
+}
+
+export type Release = ReleaseSummary & { manifest_json: ManifestFile[] }
+
+export type Overview = {
+  site_count: number
+  active_site_count: number
+  release_count: number
+  total_size: number
+  recent_release_dates: string[]
+  recent_audit: AuditLog[]
 }
 
 export type ManifestFile = { path: string; size: number; sha256: string }

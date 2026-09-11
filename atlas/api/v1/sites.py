@@ -1,7 +1,9 @@
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Depends, Query, Request
 from sqlalchemy import func, or_, select
+from sqlalchemy.orm import Session
+from sqlalchemy.sql import ColumnElement, Subquery
 
 from atlas.api.deps import CurrentUser, Db, audit_service, recycle_service
 from atlas.core.errors import AtlasError
@@ -14,6 +16,21 @@ from atlas.services.recycle import RecycleService
 router = APIRouter(prefix="/sites", tags=["站点"])
 
 
+def site_sizes_subquery() -> Subquery:
+    return (
+        select(Release.site_id.label("site_id"), func.sum(Release.total_size).label("total_size"))
+        .group_by(Release.site_id)
+        .subquery()
+    )
+
+
+def site_read(db: Session, site: Site) -> SiteRead:
+    total = db.scalar(
+        select(func.coalesce(func.sum(Release.total_size), 0)).where(Release.site_id == site.id)
+    )
+    return SiteRead.model_validate(site).model_copy(update={"total_size": int(total or 0)})
+
+
 @router.get("", response_model=Page)
 def list_sites(
     db: Db,
@@ -21,8 +38,8 @@ def list_sites(
     q: str | None = None,
     status: Literal["all", "active", "inactive"] = "all",
     sort: Literal["updated_at", "name", "size"] = "updated_at",
-    page: int = 1,
-    page_size: int = 20,
+    page: Annotated[int, Query(ge=1)] = 1,
+    page_size: Annotated[int, Query(ge=1, le=100)] = 20,
 ) -> Page:
     filters = [Site.status != "deleted"]
     if q:
@@ -32,18 +49,28 @@ def list_sites(
     elif status == "inactive":
         filters.append(Site.is_active.is_(False))
     total = int(db.scalar(select(func.count()).select_from(Site).where(*filters)) or 0)
-    order = Site.name.asc() if sort == "name" else Site.updated_at.desc()
-    sites = list(
-        db.scalars(
-            select(Site)
-            .where(*filters)
-            .order_by(order)
-            .offset(max(0, page - 1) * page_size)
-            .limit(min(100, page_size))
-        )
-    )
+    sizes = site_sizes_subquery()
+    size_column = func.coalesce(sizes.c.total_size, 0)
+    order: tuple[ColumnElement[Any], ...]
+    if sort == "name":
+        order = (Site.name.asc(),)
+    elif sort == "size":
+        order = (size_column.desc(), Site.name.asc())
+    else:
+        order = (Site.updated_at.desc(),)
+    rows = db.execute(
+        select(Site, size_column)
+        .outerjoin(sizes, sizes.c.site_id == Site.id)
+        .where(*filters)
+        .order_by(*order)
+        .offset((page - 1) * page_size)
+        .limit(page_size)
+    ).all()
     return Page(
-        items=[SiteRead.model_validate(site) for site in sites],
+        items=[
+            SiteRead.model_validate(site).model_copy(update={"total_size": int(size or 0)})
+            for site, size in rows
+        ],
         total=total,
         page=page,
         page_size=page_size,
@@ -57,7 +84,7 @@ def create_site(
     db: Db,
     user: CurrentUser,
     audit: Annotated[AuditService, Depends(audit_service)],
-) -> Site:
+) -> SiteRead:
     if SiteRepository(db).by_slug(payload.slug, include_deleted=True):
         raise AtlasError(409, "slug_exists", "站点标识已存在")
     site = Site(**payload.model_dump())
@@ -71,15 +98,15 @@ def create_site(
         resource_type="site",
         resource_id=site.slug,
     )
-    return site
+    return site_read(db, site)
 
 
 @router.get("/{slug}", response_model=SiteRead)
-def get_site(slug: str, db: Db, user: CurrentUser) -> Site:
+def get_site(slug: str, db: Db, user: CurrentUser) -> SiteRead:
     site = SiteRepository(db).by_slug(slug)
     if not site:
         raise AtlasError(404, "site_not_found", "站点不存在")
-    return site
+    return site_read(db, site)
 
 
 @router.patch("/{slug}", response_model=SiteRead)
@@ -90,7 +117,7 @@ def update_site(
     db: Db,
     user: CurrentUser,
     audit: Annotated[AuditService, Depends(audit_service)],
-) -> Site:
+) -> SiteRead:
     site = SiteRepository(db).by_slug(slug)
     if not site:
         raise AtlasError(404, "site_not_found", "站点不存在")
@@ -119,7 +146,7 @@ def update_site(
         resource_id=site.slug,
         details={"fields": sorted(changes)},
     )
-    return site
+    return site_read(db, site)
 
 
 @router.delete("/{slug}", status_code=204)

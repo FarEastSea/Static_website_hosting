@@ -53,14 +53,24 @@ def _bootstrap(app: FastAPI) -> None:
         )
 
 
+def _cleanup(app: FastAPI) -> None:
+    with app.state.session_factory.begin() as db:
+        purged = app.state.recycle_service.purge_expired(db)
+        app.state.auth_service.cleanup_expired(db)
+    if purged:
+        logger.info("已清理 %s 个到期回收项", purged)
+
+
 async def _cleanup_loop(app: FastAPI) -> None:
     while True:
         try:
-            with app.state.session_factory.begin() as db:
-                purged = app.state.recycle_service.purge_expired(db)
-                app.state.auth_service.cleanup_expired(db)
-            if purged:
-                logger.info("已清理 %s 个到期回收项", purged)
+            cleanup = asyncio.create_task(asyncio.to_thread(_cleanup, app))
+            try:
+                await asyncio.shield(cleanup)
+            except asyncio.CancelledError:
+                # 等待清理线程结束，避免数据库仍在使用时关闭 engine。
+                await cleanup
+                raise
         except Exception:
             logger.exception("后台清理任务失败")
         await asyncio.sleep(3600)

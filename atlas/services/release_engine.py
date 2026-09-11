@@ -12,7 +12,12 @@ from sqlalchemy.orm import Session
 from atlas.core.config import Settings
 from atlas.core.errors import AtlasError
 from atlas.models import Release, Site
-from atlas.services.storage import StorageService, build_manifest, safe_relative_path
+from atlas.services.storage import (
+    StorageService,
+    build_manifest,
+    resolve_within,
+    safe_relative_path,
+)
 
 ALLOWED_UPLOADS = {".zip", ".htm", ".html"}
 
@@ -167,10 +172,13 @@ class ReleaseEngine:
                     raise AtlasError(400, "too_many_files", "ZIP 文件数量超过配置上限")
                 if total > self.settings.max_unzipped_bytes:
                     raise AtlasError(400, "unpacked_too_large", "ZIP 解压大小超过配置上限")
-                target = destination.joinpath(*path.parts)
+                target = resolve_within(destination, path)
                 target.parent.mkdir(parents=True, exist_ok=True)
-                with archive.open(member) as source, target.open("wb") as output:
-                    shutil.copyfileobj(source, output)
+                try:
+                    with archive.open(member) as source, target.open("wb") as output:
+                        shutil.copyfileobj(source, output)
+                except zipfile.BadZipFile as exc:
+                    raise AtlasError(400, "invalid_zip", "ZIP 内容与校验信息不一致") from exc
 
     @staticmethod
     def _normalized_content_root(root: Path) -> Path:

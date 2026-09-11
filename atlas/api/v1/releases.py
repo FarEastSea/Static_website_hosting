@@ -2,26 +2,30 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, File, Form, Request, UploadFile
 from sqlalchemy import select
+from sqlalchemy.orm import defer
 
 from atlas.api.deps import CurrentUser, Db, audit_service, release_engine
 from atlas.core.errors import AtlasError
 from atlas.models import Release, Site
 from atlas.repositories.sites import SiteRepository
-from atlas.schemas import ReleaseRead
+from atlas.schemas import ReleaseRead, ReleaseSummary
 from atlas.services.audit import AuditService
 from atlas.services.release_engine import ReleaseEngine
 
 router = APIRouter(tags=["版本"])
 
 
-@router.get("/sites/{slug}/releases", response_model=list[ReleaseRead])
+@router.get("/sites/{slug}/releases", response_model=list[ReleaseSummary])
 def list_releases(slug: str, db: Db, user: CurrentUser) -> list[Release]:
     site = SiteRepository(db).by_slug(slug)
     if not site:
         raise AtlasError(404, "site_not_found", "站点不存在")
     return list(
         db.scalars(
-            select(Release).where(Release.site_id == site.id).order_by(Release.version.desc())
+            select(Release)
+            .options(defer(Release.manifest_json))
+            .where(Release.site_id == site.id)
+            .order_by(Release.version.desc())
         )
     )
 
